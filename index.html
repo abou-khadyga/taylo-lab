@@ -158,29 +158,27 @@ function appCfg(){
     key: localStorage.getItem('taylo_key') || ''
   };
 }
+function apiUrlFor(fn, args){
+  var cfg = appCfg();
+  return cfg.apiUrl + '?api=' + encodeURIComponent(fn)
+    + '&key=' + encodeURIComponent(cfg.key)
+    + '&args=' + encodeURIComponent(JSON.stringify(args || []));
+}
 function api(fn, args){
-  return new Promise(function(resolve, reject){
-    var cfg = appCfg();
-    if (!cfg.apiUrl || !cfg.key) { reject(new Error('البرنامج مش متظبط على السيرفر')); return; }
-    var cb = '__cb' + Math.random().toString(36).slice(2);
-    var url = cfg.apiUrl + '?api=' + encodeURIComponent(fn)
-      + '&key=' + encodeURIComponent(cfg.key)
-      + '&args=' + encodeURIComponent(JSON.stringify(args || []))
-      + '&callback=' + cb;
-    if (url.length > 7800) { reject(new Error('الطلب كبير أوي — قلّل عدد السطور وحاول تاني')); return; }
-    var sc = document.createElement('script');
-    var done = false;
-    var to = setTimeout(function(){ finish(); reject(new Error('انتهت مهلة الاتصال بالسيرفر')); }, 45000);
-    function finish(){ if (done) return; done = true; clearTimeout(to); try { delete window[cb]; } catch(e) { window[cb] = undefined; } if (sc.parentNode) sc.parentNode.removeChild(sc); }
-    window[cb] = function(res){
-      finish();
-      if (!res || res.ok !== true) { reject(new Error((res && res.error) || 'خطأ غير معروف من السيرفر')); return; }
-      resolve(res.data);
-    };
-    sc.onerror = function(){ finish(); reject(new Error('تعذر الاتصال بالسيرفر — راجع الرابط والمفتاح')); };
-    sc.src = url;
-    document.body.appendChild(sc);
-  });
+  var cfg = appCfg();
+  if (!cfg.apiUrl || !cfg.key) return Promise.reject(new Error('البرنامج مش متظبط على السيرفر'));
+  return fetch(apiUrlFor(fn, args), { method: 'GET', credentials: 'omit', cache: 'no-store' })
+    .then(function(r){ return r.text(); })
+    .then(function(t){
+      var res;
+      try { res = JSON.parse(t); } catch (e) { throw new Error('رد غير متوقع من السيرفر'); }
+      if (!res || res.ok !== true) throw new Error((res && res.error) || 'خطأ غير معروف من السيرفر');
+      return res.data;
+    })
+    .catch(function(e){
+      if (e && /Failed to fetch|NetworkError|Load failed/i.test(e.message || '')) throw new Error('تعذر الاتصال بالسيرفر — راجع الرابط والمفتاح');
+      throw e;
+    });
 }
 
 /* ---------- شاشة ضبط الاتصال ---------- */
@@ -205,21 +203,19 @@ function showKeyGate(msg){
     var k = document.getElementById('kgKey').value.trim();
     if (!u || !k) { alert('اكتب الرابط والمفتاح'); return; }
     var btn = this; btn.disabled = true; btn.textContent = 'جاري التأكد…';
-    var cb = '__ping' + Math.random().toString(36).slice(2);
-    var sc = document.createElement('script');
-    var to = setTimeout(function(){ cleanup(); fail('مفيش رد من السيرفر — راجع الرابط'); }, 30000);
-    function cleanup(){ clearTimeout(to); try { delete window[cb]; } catch(e) {} if (sc.parentNode) sc.parentNode.removeChild(sc); }
-    function fail(m){ btn.disabled = false; btn.textContent = 'اتصال'; box.querySelector('div div').textContent = ''; alert(m); }
-    window[cb] = function(res){
-      cleanup();
-      if (!res || res.ok !== true) { fail((res && res.error) || 'المفتاح غلط'); return; }
-      localStorage.setItem('taylo_api', u);
-      localStorage.setItem('taylo_key', k);
-      location.reload();
-    };
-    sc.onerror = function(){ cleanup(); fail('تعذر الوصول للرابط'); };
-    sc.src = u + '?api=apiPing&key=' + encodeURIComponent(k) + '&callback=' + cb;
-    document.body.appendChild(sc);
+    fetch(u + '?api=apiPing&key=' + encodeURIComponent(k), { credentials: 'omit', cache: 'no-store' })
+      .then(function(r){ return r.text(); })
+      .then(function(t){
+        var res; try { res = JSON.parse(t); } catch(e) { throw new Error('رد غير متوقع'); }
+        if (!res || res.ok !== true) throw new Error((res && res.error) || 'المفتاح غلط');
+        localStorage.setItem('taylo_api', u);
+        localStorage.setItem('taylo_key', k);
+        location.reload();
+      })
+      .catch(function(e){
+        btn.disabled = false; btn.textContent = 'اتصال';
+        alert(e.message || 'تعذر الاتصال');
+      });
   };
 }
 
