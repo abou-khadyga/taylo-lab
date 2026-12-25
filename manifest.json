@@ -3,7 +3,7 @@
   "short_name": "معمل تايلو",
   "lang": "ar",
   "dir": "rtl",
-  "start_url": "./index.html",
+  "start_url": "./index.html?src=pwa",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f4f2e6",
@@ -21,5 +21,8 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "id": "/taylo-lab/",
+  "orientation": "portrait",
+  "description": "برنامج سجلات معمل التطوير التكنولوجي — مدرسة دفنو الرسمية للغات"
 }
