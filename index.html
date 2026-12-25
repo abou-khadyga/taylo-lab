@@ -103,6 +103,7 @@ table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="معمل تايلو">
+<meta name="app-build" content="2026-12-25.4">
 </head>
 <body>
 <div class="app">
@@ -124,6 +125,7 @@ table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
 <div id="toastBox"></div>
 <div id="modalBox"></div>
 <script>
+var APP_BUILD = '2026-12-25.4';
 var APP = { settings:{}, teachers:[], classes:[], students:[], topics:[], years:[], weekStart:'', today:'', user:'', route:'home' };
 
 var ICO = {
@@ -1107,6 +1109,7 @@ function viewSettings(){
       + '<div class="row"><button class="btn g" onclick="doBackup()">نسخة احتياطية كاملة الآن</button></div>'
       + '<div class="row" style="margin-top:8px"><button class="btn s" onclick="exportCsvAll()">تصدير CSV لكل السجلات</button></div>'
       + '<div class="small" style="margin-top:8px">النسخة بتتعمل كملف Google Sheets منفصل في Drive باسم فيه التاريخ.</div>'
+      + '<div class="small" style="margin-top:10px;color:#8a9179">إصدار البرنامج: <span dir="ltr">' + APP_BUILD + '</span></div>'
       + '<div class="row" style="margin-top:14px"><button class="btn" onclick="resetKeyGate()">تغيير رابط السيرفر / المفتاح</button></div></div></div>';
     APP.settingsMap = map;
   }).catch(function(e){ el('view').innerHTML = '<div class="wrap"><div class="card">خطأ: '+esc(e.message)+'</div></div>'; });
@@ -1167,10 +1170,30 @@ function init(){
       + '<div class="small" style="margin-top:8px">لو الرسالة بتقول غير مسموح، ضيف إيميلك في إعدادات قاعدة البيانات (allowed_emails).</div></div></div>';
   });
 }
+/* ---------- تثبيت مستقل: منع أي service worker من تطبيق تاني على نفس الدومين ---------- */
+(function(){
+  var MY_SCOPE = location.origin + '/taylo-lab/';
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.getRegistrations().then(function(regs){
+    var foreign = regs.filter(function(r){ return r.scope !== MY_SCOPE; });
+    return Promise.all(foreign.map(function(r){ return r.unregister(); })).then(function(){
+      return navigator.serviceWorker.register('sw.js', { scope: './' });
+    });
+  }).then(function(reg){
+    if (!reg) return;
+    reg.addEventListener('updatefound', function(){
+      var sw = reg.installing;
+      if (!sw) return;
+      sw.addEventListener('statechange', function(){
+        if (sw.state === 'installed' && navigator.serviceWorker.controller) {
+          sw.postMessage({ type: 'SKIP_WAITING' });
+          setTimeout(function(){ location.reload(); }, 600);
+        }
+      });
+    });
+  }).catch(function(){});
+})();
 init();
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
-}
 </script>
 </body>
 </html>
