@@ -103,7 +103,7 @@ table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="معمل تايلو">
-<meta name="app-build" content="2026-12-25.6">
+<meta name="app-build" content="2026-12-25.7">
 </head>
 <body>
 <div class="app">
@@ -125,7 +125,7 @@ table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
 <div id="toastBox"></div>
 <div id="modalBox"></div>
 <script>
-var APP_BUILD = '2026-12-25.6';
+var APP_BUILD = '2026-12-25.7';
 var APP = { settings:{}, teachers:[], classes:[], students:[], topics:[], years:[], weekStart:'', today:'', user:'', route:'home' };
 
 var ICO = {
@@ -217,6 +217,15 @@ function go(route){
   if (!v) { go('home'); return; }
   v();
   setTimeout(refreshInstall, 600);
+  if (!window.__installObserver) {
+    var t = null;
+    window.__installObserver = new MutationObserver(function(){
+      clearTimeout(t);
+      t = setTimeout(function(){ if (typeof refreshInstall === 'function') refreshInstall(); }, 150);
+    });
+    var box = document.getElementById('view');
+    if (box) window.__installObserver.observe(box, { childList: true });
+  }
 }
 document.getElementById('nav').addEventListener('click', function(e){
   var b = e.target.closest('button[data-go]'); if (b) go(b.getAttribute('data-go'));
