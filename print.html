@@ -55,14 +55,12 @@ td.daycell{background:#f4f4ea;font-weight:700;font-size:11px}
 </div>
 <div id="paper"></div>
 <script>
+var DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbyT5qEHhyZ29TJaPB7k_pkVsjphRVXuHzqZR-ObfN_8Pe7QaEz2v2MZP6hHznPVAxFE/exec';
 var P = {};
 
 function apiCall(fn, args){
-  var apiUrl = localStorage.getItem('taylo_api') || '';
-  var key = localStorage.getItem('taylo_key') || '';
-  if (!apiUrl || !key) return Promise.reject(new Error('اضبط رابط السيرفر والمفتاح من شاشة البرنامج الأول'));
-  var url = apiUrl + '?api=' + encodeURIComponent(fn) + '&key=' + encodeURIComponent(key)
-    + '&args=' + encodeURIComponent(JSON.stringify(args || []));
+  var apiUrl = DEFAULT_API_URL;
+  var url = apiUrl + '?api=' + encodeURIComponent(fn) + '&args=' + encodeURIComponent(JSON.stringify(args || []));
   return fetch(url, { credentials: 'omit', cache: 'no-store' })
     .then(function(r){ return r.text(); })
     .then(function(t){
