@@ -56,6 +56,10 @@ table.t td input,table.t td select{width:100%;border:none;background:transparent
 table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .scroll table{min-width:660px}
+.bar{height:12px;background:#e4e6d5;border-radius:8px;overflow:hidden;margin:8px 0}
+.bar .fill{height:100%;background:#5c6b35}
+.slotrow{display:flex;align-items:center;gap:8px;border:1px solid #dfe2cf;border-radius:10px;padding:8px;margin:6px 0;font-size:13px}
+.slotrow .grow{flex:1}
 .dayblock{margin:10px 0 4px}
 .dayhead{background:#e9ebdc;border-radius:10px;padding:7px 10px;font-weight:700;font-size:13px;color:#3d4a22}
 .opscard{border:1px solid #d9dcc6;border-radius:12px;padding:9px 10px;margin:8px 0;background:#fff}
@@ -96,7 +100,7 @@ table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
 </style>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#1b3a24">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="معمل تايلو">
 </head>
@@ -422,7 +426,7 @@ function saveOps(){
 }
 
 /* ---------- جدول الأسبوع ---------- */
-var WEEK = { weekStart:'', rows:[] }, CANDS = [], SLOT_DAY = '', SLOT_PERIOD = 0;
+var WEEK = { weekStart:'', rows:[] }, COV = null, CANDS = [], SLOT_DAY = '', SLOT_PERIOD = 0;
 function viewWeek(ws){
   WEEK.weekStart = ws || WEEK.weekStart || APP.weekStart;
   var w = WEEK.weekStart;
@@ -440,6 +444,13 @@ function viewWeek(ws){
       + '<div class="row" style="margin-top:8px"><button class="btn d" onclick="approveWeek()">اعتماد الأسبوع وتوليد السجل</button></div>'
       + '<div class="row" style="margin-top:8px"><button class="btn g" onclick="openPrint(\'week-schedule\',{weekStart:\''+w+'\',size:\'A3\'})">طباعة جدول الحائط A3</button>'
       + '<button class="btn s" onclick="openPrint(\'week-schedule\',{weekStart:\''+w+'\',size:\'A4\'})">طباعة A4</button></div></div>';
+    html += '<div class="card"><h2>تغطية الفصول</h2><div class="sub" id="covSub">جاري حساب التغطية…</div>'
+      + '<div class="bar"><div class="fill" id="covFill" style="width:0%"></div></div>'
+      + '<div class="small" id="covMissing"></div>'
+      + '<div class="f" style="margin-top:10px"><label>اختار فصل واقترح له حصص</label><select id="covClass"></select></div>'
+      + '<div class="row"><button class="btn p" onclick="suggestClass()">اقتراح حصص للفصل</button>'
+      + '<button class="btn g" onclick="pickCoverage()">توزيع آلي يراعي التغطية</button></div>'
+      + '<div id="covSuggest"></div></div>';
     html += '<div class="card"><div class="scroll"><table class="t"><thead><tr><th>الحصة</th>'
       + days.map(function(dd, i){ return '<th>'+dd+'<br><span class="small">'+fmtDMY(addDays(w,i))+'</span></th>'; }).join('')
       + '</tr></thead><tbody>';
@@ -456,9 +467,74 @@ function viewWeek(ws){
     }
     html += '</tbody></table></div></div></div>';
     el('view').innerHTML = html;
+    loadCoverage(w);
   }).catch(function(e){ el('view').innerHTML = '<div class="wrap"><div class="card">خطأ: '+esc(e.message)+'</div></div>'; });
 }
+function loadCoverage(w){
+  api('weekCoverage', [w]).then(function(c){
+    COV = c;
+    var pct = c.classes.length ? Math.round(c.covered.length / c.classes.length * 100) : 0;
+    el('covSub').textContent = 'اتغطى ' + c.covered.length + ' من ' + c.classes.length + ' فصل · '
+      + c.used + ' حصة من ' + c.capacity + ' في الأسبوع (المعمل ' + c.labPeriods + ' حصص من ' + c.schoolPeriods + ')';
+    el('covFill').style.width = pct + '%';
+    el('covMissing').innerHTML = c.missing.length
+      ? 'لسه ما دخلوش: ' + c.missing.map(esc).join(' · ')
+        + (c.fullCoveragePossible ? '' : '<br><b>عدد الفصول (' + c.classes.length + ') أكبر من سعة الأسبوع (' + c.capacity + ') — التغطية الكاملة مش ممكنة في أسبوع واحد، وتكمّل الأسبوع اللي بعده.</b>')
+      : 'كل الفصول اتغطت ✓';
+    var sel = el('covClass');
+    if (sel && !sel.options.length) {
+      sel.innerHTML = c.classes.map(function(n){
+        return '<option value="'+esc(n)+'">'+esc(n)+(c.counts[n] ? ' ('+c.counts[n]+' حصة)' : ' — لسه ما دخلش')+'</option>';
+      }).join('');
+    }
+  }).catch(function(e){ if (el('covSub')) el('covSub').textContent = 'تعذر حساب التغطية: ' + e.message; });
+}
+function suggestClass(){
+  var cls = val('covClass');
+  if (!cls) return;
+  el('covSuggest').innerHTML = '<div class="empty">جاري الاقتراح…</div>';
+  api('classSuggestions', [WEEK.weekStart, cls]).then(function(d){
+    var avail = d.slots.filter(function(s){ return s.available; });
+    var busy = d.slots.filter(function(s){ return !s.available; });
+    var html = '<div style="margin-top:12px"><b>'+esc(cls)+'</b> — حصص متاحة: '+avail.length+' من '+d.slots.length
+      + (d.existing.length ? ' · محجوز له '+d.existing.length+' حصة' : '') + '</div>';
+    if (!avail.length) {
+      html += '<div class="small" style="margin-top:8px">مفيش حصص متاحة للفصل ده في الأسبوع ده. تقدر تضيف حصة يدويًا من الجدول تحت.</div>';
+    } else {
+      html += avail.map(function(s){
+        return '<label class="slotrow"><input type="checkbox" class="covpick" checked data-day="'+esc(s.day)+'" data-period="'+s.period+'" data-subject="'+esc(s.subject)+'" data-teacher="'+esc(s.teacher)+'">'
+          + '<span class="grow">'+esc(s.day)+' — الحصة '+s.period+' · '+esc(s.subject||'')+' · '+esc(s.teacher||'')+'</span></label>';
+      }).join('') + '<div class="row"><button class="btn p" onclick="addPicked()">أضف الحصص المحددة</button></div>';
+    }
+    if (busy.length) {
+      html += '<div class="small" style="margin-top:8px">متعارض ومش متاح: ' + busy.slice(0,6).map(function(s){ return esc(s.day)+' حصة '+s.period+' ('+esc(s.reason)+')'; }).join(' · ') + '</div>';
+    }
+    el('covSuggest').innerHTML = html;
+  }).catch(function(e){ el('covSuggest').innerHTML = '<div class="small">خطأ: '+esc(e.message)+'</div>'; });
+}
+function addPicked(){
+  var picks = Array.prototype.slice.call(document.querySelectorAll('.covpick')).filter(function(c){ return c.checked; });
+  if (!picks.length) { toast('اختار حصة على الأقل', true); return; }
+  var cls = val('covClass'), i = 0;
+  function next(){
+    if (i >= picks.length) { toast('اتضاف ' + picks.length + ' حصة'); viewWeek(WEEK.weekStart); return; }
+    var c = picks[i++];
+    api('weekSaveSlot', [{ week_start: WEEK.weekStart, day: c.getAttribute('data-day'), period: Number(c.getAttribute('data-period')),
+      class_name: cls, teacher_name: c.getAttribute('data-teacher'), subject: c.getAttribute('data-subject'),
+      media: APP.settings.default_media || '', status: 'مسودة', source: 'اختيار الفصل' }])
+      .then(next).catch(function(e){ toast(e.message, true); });
+  }
+  next();
+}
+function pickCoverage(){
+  if (!confirm('هيتم توزيع الحصص الفاضية تلقائيًا مع مراعاة تغطية أكبر عدد فصول. تكمّل؟')) return;
+  api('weekPickCoverage', [WEEK.weekStart, { periods: Number(APP.settings.lab_periods_per_day || 6) }]).then(function(r){
+    toast('اتضاف ' + r.added + ' حصة · تغطية ' + r.coverage.covered.length + '/' + r.coverage.classes.length + ' فصل');
+    viewWeek(WEEK.weekStart);
+  }).catch(function(e){ toast(e.message, true); });
+}
 function autoPick(){
+
   var periods = Number(APP.settings.periods_per_day || 6);
   openModal('<h3>اختيار عشوائي من جدول المدرسة</h3>'
     + '<div class="f"><label>عدد الحصص في اليوم</label><input id="apPeriods" type="number" min="1" max="8" value="'+periods+'"></div>'
