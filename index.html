@@ -153,21 +153,12 @@ function fillIcons(){
 
 /* ---------- اتصال بالباك-إند (Apps Script) عن طريق JSONP ---------- */
 var DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbyT5qEHhyZ29TJaPB7k_pkVsjphRVXuHzqZR-ObfN_8Pe7QaEz2v2MZP6hHznPVAxFE/exec';
-function appCfg(){
-  return {
-    apiUrl: localStorage.getItem('taylo_api') || DEFAULT_API_URL,
-    key: localStorage.getItem('taylo_key') || ''
-  };
-}
+function appCfg(){ return { apiUrl: DEFAULT_API_URL }; }
 function apiUrlFor(fn, args){
-  var cfg = appCfg();
-  return cfg.apiUrl + '?api=' + encodeURIComponent(fn)
-    + '&key=' + encodeURIComponent(cfg.key)
+  return DEFAULT_API_URL + '?api=' + encodeURIComponent(fn)
     + '&args=' + encodeURIComponent(JSON.stringify(args || []));
 }
 function api(fn, args){
-  var cfg = appCfg();
-  if (!cfg.apiUrl || !cfg.key) return Promise.reject(new Error('البرنامج مش متظبط على السيرفر'));
   return fetch(apiUrlFor(fn, args), { method: 'GET', credentials: 'omit', cache: 'no-store' })
     .then(function(r){ return r.text(); })
     .then(function(t){
@@ -177,55 +168,11 @@ function api(fn, args){
       return res.data;
     })
     .catch(function(e){
-      if (e && /Failed to fetch|NetworkError|Load failed/i.test(e.message || '')) throw new Error('تعذر الاتصال بالسيرفر — راجع الرابط والمفتاح');
+      if (e && /Failed to fetch|NetworkError|Load failed/i.test(e.message || '')) throw new Error('تعذر الاتصال بالسيرفر — اتأكد من الإنترنت وحاول تاني');
       throw e;
     });
 }
 
-/* ---------- شاشة ضبط الاتصال ---------- */
-function showKeyGate(msg){
-  var box = document.createElement('div');
-  box.id = 'keyGate';
-  box.style.cssText = 'position:fixed;inset:0;background:#f4f2e6;z-index:99999;overflow:auto;padding:18px;font-family:inherit';
-  box.innerHTML = '<div style="max-width:520px;margin:30px auto;background:#fff;border:1px solid #d9dcc6;border-radius:16px;padding:18px">'
-    + '<h2 style="margin:0 0 6px;color:#1b3a24">ضبط الاتصال بالسيرفر</h2>'
-    + '<div style="font-size:13px;color:#6b7355;margin-bottom:14px">بتحصل على الرابط والمفتاح من أخصائي التطوير. الاتنين بيتخزنوا على الجهاز ده بس.</div>'
-    + (msg ? '<div style="background:#fdecea;color:#a5372c;border-radius:10px;padding:8px;font-size:13px;margin-bottom:10px">' + msg + '</div>' : '')
-    + '<label style="display:block;font-size:12px;color:#6b7355">رابط السيرفر</label>'
-    + '<input id="kgUrl" style="width:100%;padding:10px;margin:4px 0 12px;border:1px solid #cfd3bd;border-radius:10px;font-family:inherit;direction:ltr" value="' + (localStorage.getItem('taylo_api') || DEFAULT_API_URL) + '" placeholder="https://script.google.com/macros/s/.../exec">'
-    + '<label style="display:block;font-size:12px;color:#6b7355">مفتاح الدخول</label>'
-    + '<input id="kgKey" type="password" style="width:100%;padding:10px;margin:4px 0 12px;border:1px solid #cfd3bd;border-radius:10px;font-family:inherit;direction:ltr" placeholder="المفتاح">'
-    + '<button id="kgGo" style="width:100%;padding:12px;border:none;border-radius:12px;background:#4a5a2b;color:#fff;font-size:15px;font-weight:700;font-family:inherit">اتصال</button>'
-    + '<div style="font-size:11px;color:#8a9179;margin-top:10px;text-align:center">تصميم وتنفيذ: أبو القاسم</div>'
-    + '</div>';
-  document.body.appendChild(box);
-  document.getElementById('kgGo').onclick = function(){
-    var u = document.getElementById('kgUrl').value.trim();
-    var k = document.getElementById('kgKey').value.trim();
-    if (!u || !k) { alert('اكتب الرابط والمفتاح'); return; }
-    var btn = this; btn.disabled = true; btn.textContent = 'جاري التأكد…';
-    fetch(u + '?api=apiPing&key=' + encodeURIComponent(k), { credentials: 'omit', cache: 'no-store' })
-      .then(function(r){ return r.text(); })
-      .then(function(t){
-        var res; try { res = JSON.parse(t); } catch(e) { throw new Error('رد غير متوقع'); }
-        if (!res || res.ok !== true) throw new Error((res && res.error) || 'المفتاح غلط');
-        localStorage.setItem('taylo_api', u);
-        localStorage.setItem('taylo_key', k);
-        location.reload();
-      })
-      .catch(function(e){
-        btn.disabled = false; btn.textContent = 'اتصال';
-        alert(e.message || 'تعذر الاتصال');
-      });
-  };
-}
-
-function resetKeyGate(){
-  if (!confirm('هتمسح رابط السيرفر والمفتاح من الجهاز وتعيد الضبط؟')) return;
-  localStorage.removeItem('taylo_api');
-  localStorage.removeItem('taylo_key');
-  location.reload();
-}
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function toast(msg, isErr){
   var b = document.getElementById('toastBox');
@@ -1220,11 +1167,7 @@ function init(){
       + '<div class="small" style="margin-top:8px">لو الرسالة بتقول غير مسموح، ضيف إيميلك في إعدادات قاعدة البيانات (allowed_emails).</div></div></div>';
   });
 }
-(function(){
-  var cfg = appCfg();
-  if (!cfg.apiUrl || !cfg.key) { showKeyGate(); return; }
-  init();
-})();
+init();
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
 }
