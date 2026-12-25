@@ -103,7 +103,7 @@ table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="معمل تايلو">
-<meta name="app-build" content="2026-12-25.4">
+<meta name="app-build" content="2026-12-25.5">
 </head>
 <body>
 <div class="app">
@@ -125,7 +125,7 @@ table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
 <div id="toastBox"></div>
 <div id="modalBox"></div>
 <script>
-var APP_BUILD = '2026-12-25.4';
+var APP_BUILD = '2026-12-25.5';
 var APP = { settings:{}, teachers:[], classes:[], students:[], topics:[], years:[], weekStart:'', today:'', user:'', route:'home' };
 
 var ICO = {
@@ -253,7 +253,8 @@ function viewHome(){
     el('view').innerHTML = '<div class="wrap">'
       + '<div class="card"><h2>الأسبوع الحالي</h2><div class="sub">من '+fmtDMY(d.weekStart)+' إلى '+fmtDMY(addDays(d.weekStart,4))+'</div>'
       + '<div class="row"><button class="btn p" onclick="go(\'ops\')">فتح سجل التشغيل</button>'
-      + '<button class="btn g" onclick="go(\'week\')">جدول الأسبوع</button></div></div>'
+      + '<button class="btn g" onclick="go(\'week\')">جدول الأسبوع</button></div>'
+      + '<div class="row" style="margin-top:8px"><button class="btn s" data-install onclick="installApp()" style="display:none">ثبّت التطبيق على الموبايل</button></div></div>'
       + '<div class="grid">' + tiles.map(function(t){
           return '<div class="tile" onclick="go(\''+t[0]+'\')"><div class="ic">'+ico(t[1])+'</div><div class="n">'+t[2]+'</div>'
             + (t[3] ? '<div class="c">'+esc(t[3])+'</div>' : '') + '</div>';
@@ -413,6 +414,7 @@ function viewWeek(ws){
     }
     html += '</tbody></table></div></div></div>';
     el('view').innerHTML = html;
+    refreshInstall();
     loadCoverage(w);
   }).catch(function(e){ el('view').innerHTML = '<div class="wrap"><div class="card">خطأ: '+esc(e.message)+'</div></div>'; });
 }
@@ -1109,9 +1111,12 @@ function viewSettings(){
       + '<div class="row"><button class="btn g" onclick="doBackup()">نسخة احتياطية كاملة الآن</button></div>'
       + '<div class="row" style="margin-top:8px"><button class="btn s" onclick="exportCsvAll()">تصدير CSV لكل السجلات</button></div>'
       + '<div class="small" style="margin-top:8px">النسخة بتتعمل كملف Google Sheets منفصل في Drive باسم فيه التاريخ.</div>'
-      + '<div class="small" style="margin-top:10px;color:#8a9179">إصدار البرنامج: <span dir="ltr">' + APP_BUILD + '</span></div>'
-      + '<div class="row" style="margin-top:14px"><button class="btn" onclick="resetKeyGate()">تغيير رابط السيرفر / المفتاح</button></div></div></div>';
+      + '<div class="small" style="margin-top:10px;color:#8a9179">إصدار البرنامج: <span dir="ltr">' + APP_BUILD + '</span></div></div>'
+      + '<div class="card"><h2>التطبيق على الموبايل</h2>'
+      + '<div class="small">ثبّت البرنامج كأيقونة لوحده على شاشة الموبايل ويفتح على طول من غير متصفح.</div>'
+      + '<div class="row" style="margin-top:10px"><button class="btn s" data-install onclick="installApp()" style="display:none">ثبّت التطبيق على الموبايل</button></div></div></div>';
     APP.settingsMap = map;
+    refreshInstall();
   }).catch(function(e){ el('view').innerHTML = '<div class="wrap"><div class="card">خطأ: '+esc(e.message)+'</div></div>'; });
 }
 function saveSettings(){
@@ -1170,6 +1175,43 @@ function init(){
       + '<div class="small" style="margin-top:8px">لو الرسالة بتقول غير مسموح، ضيف إيميلك في إعدادات قاعدة البيانات (allowed_emails).</div></div></div>';
   });
 }
+/* ---------- تثبيت التطبيق على الموبايل ---------- */
+var INSTALL_EVT = null;
+function isStandalone(){
+  return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+    || window.navigator.standalone === true;
+}
+window.addEventListener('beforeinstallprompt', function(e){
+  e.preventDefault();
+  INSTALL_EVT = e;
+  refreshInstall();
+});
+window.addEventListener('appinstalled', function(){ INSTALL_EVT = null; refreshInstall(); toast('اتثبت التطبيق على جهازك'); });
+function refreshInstall(){
+  document.querySelectorAll('[data-install]').forEach(function(b){
+    if (isStandalone()) { b.style.display = 'none'; return; }
+    b.style.display = '';
+    b.textContent = INSTALL_EVT ? 'ثبّت التطبيق على الموبايل' : 'إزاي أثبّت التطبيق؟';
+  });
+}
+function installApp(){
+  if (isStandalone()) { toast('التطبيق متثبت عندك خلاص'); return; }
+  if (INSTALL_EVT) {
+    INSTALL_EVT.prompt();
+    INSTALL_EVT.userChoice.then(function(c){
+      if (c && c.outcome === 'accepted') toast('اتثبت التطبيق');
+      INSTALL_EVT = null; refreshInstall();
+    });
+    return;
+  }
+  openModal('<h3>تثبيت «معمل تايلو» على الموبايل</h3>'
+    + '<div class="small" style="line-height:1.9">'
+    + '<b>على أندرويد (كروم):</b><br>دوس على النقط التلاتة فوق يمين ← «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية» ← تثبيت.<br><br>'
+    + '<b>على الآيفون (سفاري):</b><br>دوس زرار المشاركة (المربع اللي فيه سهم) ← «إضافة إلى الشاشة الرئيسية» ← إضافة.<br><br>'
+    + 'لو مالقيتش الخيار: اتأكد إنك فاتح اللينك في كروم/سفاري مش جوه واتساب أو تليجرام، وجرّب تفتحه تاني بعد شوية.'
+    + '</div><div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">تمام</button></div>');
+}
+
 /* ---------- تثبيت مستقل: منع أي service worker من تطبيق تاني على نفس الدومين ---------- */
 (function(){
   var MY_SCOPE = location.origin + '/taylo-lab/';
