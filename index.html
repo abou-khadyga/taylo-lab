@@ -103,7 +103,7 @@ table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="معمل تايلو">
-<meta name="app-build" content="2026-12-25.5">
+<meta name="app-build" content="2026-12-25.6">
 </head>
 <body>
 <div class="app">
@@ -125,7 +125,7 @@ table.t tr.dayrow td{background:#f3f2e6;font-weight:700}
 <div id="toastBox"></div>
 <div id="modalBox"></div>
 <script>
-var APP_BUILD = '2026-12-25.5';
+var APP_BUILD = '2026-12-25.6';
 var APP = { settings:{}, teachers:[], classes:[], students:[], topics:[], years:[], weekStart:'', today:'', user:'', route:'home' };
 
 var ICO = {
@@ -216,6 +216,7 @@ function go(route){
             archive:viewArchive, settings:viewSettings }[route];
   if (!v) { go('home'); return; }
   v();
+  setTimeout(refreshInstall, 600);
 }
 document.getElementById('nav').addEventListener('click', function(e){
   var b = e.target.closest('button[data-go]'); if (b) go(b.getAttribute('data-go'));
@@ -1110,8 +1111,7 @@ function viewSettings(){
       + '<div class="card"><h2>النسخ الاحتياطي</h2>'
       + '<div class="row"><button class="btn g" onclick="doBackup()">نسخة احتياطية كاملة الآن</button></div>'
       + '<div class="row" style="margin-top:8px"><button class="btn s" onclick="exportCsvAll()">تصدير CSV لكل السجلات</button></div>'
-      + '<div class="small" style="margin-top:8px">النسخة بتتعمل كملف Google Sheets منفصل في Drive باسم فيه التاريخ.</div>'
-      + '<div class="small" style="margin-top:10px;color:#8a9179">إصدار البرنامج: <span dir="ltr">' + APP_BUILD + '</span></div></div>'
+      + '<div class="small" style="margin-top:8px">النسخة بتتعمل كملف Google Sheets منفصل في Drive باسم فيه التاريخ.</div></div>'
       + '<div class="card"><h2>التطبيق على الموبايل</h2>'
       + '<div class="small">ثبّت البرنامج كأيقونة لوحده على شاشة الموبايل ويفتح على طول من غير متصفح.</div>'
       + '<div class="row" style="margin-top:10px"><button class="btn s" data-install onclick="installApp()" style="display:none">ثبّت التطبيق على الموبايل</button></div></div></div>';
