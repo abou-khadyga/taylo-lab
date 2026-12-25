@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<base target="_top">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>طباعة</title>
+<style>
+:root{ --ink:#111; --line:#333; }
+*{box-sizing:border-box}
+body{margin:0;background:#e9e7dc;font-family:'Segoe UI',Tahoma,'Noto Naskh Arabic',Arial,sans-serif;color:var(--ink)}
+.bar{position:sticky;top:0;background:#1b3a24;color:#f0f4e6;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:5}
+.bar b{font-size:14px}
+.bar .sp{flex:1}
+.bar button{background:#5a6b33;color:#fff;border:none;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}
+.bar button.sec{background:rgba(255,255,255,.14)}
+.paper{background:#fff;margin:14px auto;padding:10mm;box-shadow:0 2px 12px rgba(0,0,0,.15);max-width:100%}
+.sheet{font-size:12px}
+.head{text-align:center;margin-bottom:6px}
+.head .l1{font-size:11px}
+.head .l2{font-size:11px}
+.head .l3{font-size:12px;font-weight:700}
+.head .l4{font-size:15px;font-weight:700;margin-top:3px}
+.head .l5{font-size:12px;font-weight:700;margin-top:2px}
+.head .l6{font-size:11px;margin-top:2px}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th,td{border:1px solid var(--line);padding:3px 2px;text-align:center;vertical-align:middle;font-size:11px;word-break:break-word}
+th{background:#e9ebdc;font-weight:700;font-size:11.5px}
+td.daycell{background:#f4f4ea;font-weight:700;font-size:11px}
+.foot{display:flex;justify-content:space-between;margin-top:10px;font-size:11px;font-weight:700}
+.foot div{text-align:center;width:32%}
+.foot .line{border-top:1px dotted #444;margin-top:26px;padding-top:3px;font-weight:400;font-size:10.5px}
+.credit{text-align:center;font-size:10px;color:#555;margin-top:8px}
+.pgnum{text-align:center;font-size:9.5px;color:#555;margin-top:6px}
+.grid-a3 td{height:78px;font-size:12.5px}
+.grid-a3 td .c{font-weight:700;font-size:14px;display:block}
+.grid-a3 td .m{font-size:11px;display:block}
+.grid-a3 td .s{font-size:11px;color:#444;display:block}
+.ops td{height:22px}
+.tall td{height:42px}
+.err{background:#fff;color:#a5372c;padding:20px;margin:20px;border-radius:10px}
+@media print{
+  body{background:#fff}
+  .bar{display:none}
+  .paper{margin:0;padding:0;box-shadow:none;max-width:none}
+  @page{margin:8mm}
+}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b id="ttl">جاري التحضير…</b><span class="sp"></span>
+  <button onclick="window.print()">طباعة</button>
+  <button class="sec" onclick="window.close()">إغلاق</button>
+</div>
+<div id="paper"></div>
+<script>
+var P = {};
+
+function apiCall(fn, args){
+  return new Promise(function(resolve, reject){
+    var apiUrl = localStorage.getItem('taylo_api') || '';
+    var key = localStorage.getItem('taylo_key') || '';
+    if (!apiUrl || !key) { reject(new Error('اضبط رابط السيرفر والمفتاح من شاشة البرنامج الأول')); return; }
+    var cb = '__cb' + Math.random().toString(36).slice(2);
+    var url = apiUrl + '?api=' + encodeURIComponent(fn) + '&key=' + encodeURIComponent(key)
+      + '&args=' + encodeURIComponent(JSON.stringify(args || [])) + '&callback=' + cb;
+    var sc = document.createElement('script');
+    var to = setTimeout(function(){ cleanup(); reject(new Error('انتهت مهلة الاتصال')); }, 45000);
+    function cleanup(){ clearTimeout(to); try { delete window[cb]; } catch(e) {} if (sc.parentNode) sc.parentNode.removeChild(sc); }
+    window[cb] = function(res){ cleanup(); if (!res || res.ok !== true) { reject(new Error((res && res.error) || 'خطأ')); return; } resolve(res.data); };
+    sc.onerror = function(){ cleanup(); reject(new Error('تعذر الاتصال بالسيرفر')); };
+    sc.src = url; document.body.appendChild(sc);
+  });
+}
+
+function qs(){
+  var out = {};
+  (location.search || '').replace(/^\?/, '').split('&').forEach(function(kv){
+    if (!kv) return;
+    var i = kv.indexOf('=');
+    out[decodeURIComponent(kv.slice(0,i))] = decodeURIComponent(kv.slice(i+1).replace(/\+/g,' '));
+  });
+  return out;
+}
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function fmtDMY(iso){ if(!iso) return ''; var p=String(iso).split('-'); return p.length===3 ? p[2]+'/'+p[1]+'/'+p[0] : iso; }
+function pageStyle(size){
+  var s = (size === 'A3') ? 'A3' : 'A4';
+  var land = (P.kind === 'week-schedule' && size !== 'A4') || P.kind === 'inventory';
+  var rule = '@page{size:' + s + ' ' + (land ? 'landscape' : 'portrait') + ';margin:8mm}';
+  var st = document.createElement('style');
+  st.textContent = rule;
+  document.head.appendChild(st);
+  document.getElementById('paper').style.maxWidth = (s === 'A3' ? (land ? '420mm' : '297mm') : (land ? '297mm' : '210mm'));
+}
+function headHTML(h, title, sub){
+  return '<div class="head">'
+    + '<div class="l1">'+esc(h.directorate)+'</div>'
+    + '<div class="l2">'+esc(h.admin)+'</div>'
+    + '<div class="l3">'+esc(h.school)+'</div>'
+    + '<div class="l4">'+esc(title)+'</div>'
+    + (sub ? '<div class="l5">'+esc(sub)+'</div>' : '')
+    + '<div class="l6">العام الدراسي <span dir="ltr">'+esc(h.year)+'</span></div>'
+    + '</div>';
+}
+function footHTML(h){
+  return '<div class="foot">'
+    + '<div>أخصائي التطوير<div class="line">'+esc(h.specialist)+'</div></div>'
+    + '<div>المتابعة<div class="line">'+esc(h.followUp)+'</div></div>'
+    + '<div>مدير المدرسة<div class="line">'+esc(h.principal)+'</div></div>'
+    + '</div>';
+}
+function renderOps(d){
+  var periods = d.periods;
+  var h = '<div class="sheet">' + headHTML(d.head, 'سجل تشغيل معمل التطوير التكنولوجي',
+    'الأسبوع من ' + fmtDMY(d.weekStart) + ' إلى ' + fmtDMY(d.weekEnd)) + '';
+  h += '<table class="ops"><thead><tr><th style="width:9%">التاريخ</th><th style="width:7%">الحصة</th><th style="width:11%">الفصل</th>'
+    + '<th style="width:17%">اسم المعلم</th><th style="width:11%">المادة</th><th style="width:22%">الوسيلة المستخدمة</th><th style="width:23%">التوقيع</th></tr></thead><tbody>';
+  d.days.forEach(function(day){
+    day.rows.forEach(function(r, i){
+      h += '<tr>';
+      if (i === 0) h += '<td class="daycell" rowspan="' + periods + '">' + esc(day.day) + '<br>' + esc(day.date) + '</td>';
+      h += '<td>' + esc(r.periodName) + '</td><td>' + esc(r.cls || '') + '</td><td>' + esc(r.teacher || '') + '</td>'
+        + '<td>' + esc(r.subject || '') + '</td><td>' + esc(r.media || '') + '</td><td></td></tr>';
+    });
+  });
+  h += '</tbody></table>' + footHTML(d.head) + '</div>';
+  return h;
+}
+function renderSchedule(d, size){
+  var h = '<div class="sheet">' + headHTML(d.head, 'جدول حصص المعمل',
+    'الأسبوع من ' + fmtDMY(d.weekStart) + ' إلى ' + fmtDMY(addDays(d.weekStart, 4))) + '';
+  h += '<table class="grid-' + (size === 'A4' ? 'a4' : 'a3') + '"><thead><tr><th style="width:9%">الحصة</th>';
+  d.cols.forEach(function(c){ h += '<th>' + esc(c.day) + '<br><span style="font-weight:400">' + esc(c.date) + '</span></th>'; });
+  h += '</tr></thead><tbody>';
+  d.grid.forEach(function(row){
+    h += '<tr><td><b>' + esc(row.periodName) + '</b></td>';
+    row.cells.forEach(function(c){
+      h += '<td>' + (c.cls ? '<span class="c">' + esc(c.cls) + '</span><span class="m">' + esc(c.teacher) + '</span><span class="s">' + esc(c.subject) + '</span>' : '—') + '</td>';
+    });
+    h += '</tr>';
+  });
+  h += '</tbody></table><div class="credit">' + esc(d.head.credit) + '</div></div>';
+  return h;
+}
+function chunk(arr, n){
+  var out = [];
+  for (var i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
+  return out;
+}
+function renderTraining(d, kind){
+  var isT = (kind === 'teachers');
+  var perPage = 20;
+  var pages = chunk(d.rows.length ? d.rows : [], perPage);
+  if (!pages.length) pages = [[]];
+  var title = isT ? 'سجل تدريب معلمين' : 'سجل تدريب طلاب';
+  var out = '';
+  pages.forEach(function(rows, pi){
+    out += '<div class="paper"><div class="sheet">' + headHTML(d.head, title, (d.from || d.to) ? ('من ' + fmtDMY(d.from) + ' إلى ' + fmtDMY(d.to)) : '') + '';
+    out += '<table><thead><tr><th style="width:6%">م</th><th style="width:26%">' + (isT ? 'اسم المعلم' : 'اسم الطالب') + '</th>'
+      + (isT ? '' : '<th style="width:12%">الفصل</th>')
+      + '<th style="width:15%">تاريخ التدريب</th><th style="width:22%">اسم التدريب</th><th>ملاحظات</th></tr></thead><tbody>';
+    var start = pi * perPage;
+    for (var i = 0; i < perPage; i++) {
+      var r = rows[i] || {};
+      out += '<tr><td>' + (start + i + 1) + '</td><td>' + esc(r.teacher_name || r.student_name || '') + '</td>'
+        + (isT ? '' : '<td>' + esc(r.class_name || '') + '</td>')
+        + '<td>' + fmtDMY(r.training_date) + '</td><td>' + esc(r.training_name || '') + '</td><td>' + esc(r.notes || '') + '</td></tr>';
+    }
+    out += '</tbody></table>' + footHTML(d.head)
+      + '<div class="pgnum">صفحة ' + (pi + 1) + ' من ' + pages.length + '</div></div></div>';
+  });
+  return out;
+}
+function renderInventory(d, size){
+  var perPage = (size === 'A3') ? 26 : 17;
+  var rows = d.rows || [];
+  var pages = chunk(rows, perPage);
+  if (!pages.length) pages = [[]];
+  var out = '';
+  pages.forEach(function(pageRows, pi){
+    out += '<div class="paper"><div class="sheet">' + headHTML(d.head, 'سجل بيان محتويات وصلاحيات المعدات', 'تاريخ الإعداد: ' + d.generatedAt) + '';
+    out += '<table><thead><tr><th style="width:6%">م</th><th style="width:24%">اسم الصنف المعدة</th><th style="width:15%">النوع</th>'
+      + '<th style="width:9%">العدد</th><th style="width:15%">الرقم</th><th style="width:15%">الحالة الفنية</th><th>ملاحظات</th></tr></thead><tbody>';
+    var start = pi * perPage;
+    for (var i = 0; i < perPage; i++) {
+      var r = pageRows[i] || {};
+      out += '<tr><td>' + (start + i + 1) + '</td><td>' + esc(r.name || '') + '</td><td>' + esc(r.type || '') + '</td>'
+        + '<td>' + esc(r.count || '') + '</td><td>' + esc(r.number || '') + '</td><td>' + esc(r.condition || '') + '</td><td>' + esc(r.notes || '') + '</td></tr>';
+    }
+    out += '</tbody></table>' + footHTML(d.head)
+      + '<div class="pgnum">صفحة ' + (pi + 1) + ' من ' + pages.length + '</div></div></div>';
+  });
+  return out;
+}
+function renderFollowup(d, model){
+  var A = (model !== 'B');
+  var rows = d.rows || [];
+  var perPage = 8;
+  var pages = chunk(rows, perPage);
+  if (!pages.length) pages = [[]];
+  var out = '';
+  pages.forEach(function(pageRows, pi){
+    out += '<div class="paper"><div class="sheet">' + headHTML(d.head, 'سجل المتابعة', (d.from || d.to) ? ('من ' + fmtDMY(d.from) + ' إلى ' + fmtDMY(d.to)) : '') + '';
+    out += '<table class="tall"><thead><tr><th style="width:6%">م</th><th style="width:12%">التاريخ</th><th style="width:20%">اسم الزائر / المتابع</th>'
+      + (A ? '<th style="width:16%">جهته</th><th style="width:20%">ملاحظات المتابعة</th><th style="width:14%">موقف المتابعة</th>'
+           : '<th style="width:16%">الوظيفة</th><th style="width:16%">جهة قدومه</th><th style="width:18%">موقف المتابعة</th>')
+      + '<th style="width:12%">التوقيع</th></tr></thead><tbody>';
+    var start = pi * perPage;
+    for (var i = 0; i < perPage; i++) {
+      var r = pageRows[i] || {};
+      out += '<tr><td>' + (start + i + 1) + '</td><td>' + fmtDMY(r.date) + '</td><td>' + esc(r.visitor_name || '') + '</td>';
+      if (A) out += '<td>' + esc(r.visitor_org || '') + '</td><td>' + esc(r.notes || '') + '</td><td>' + esc(r.action_status || '') + '</td>';
+      else out += '<td>' + esc(r.visitor_job || '') + '</td><td>' + esc(r.visitor_org || '') + '</td><td>' + esc(r.action_status || '') + '</td>';
+      out += '<td></td></tr>';
+    }
+    out += '</tbody></table><div class="pgnum">صفحة ' + (pi + 1) + ' من ' + pages.length + '</div></div></div>';
+  });
+  return out;
+}
+function addDays(iso, n){
+  var p = String(iso).split('-'), d = new Date(+p[0], +p[1]-1, +p[2]); d.setDate(d.getDate()+n);
+  return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+}
+function start(){
+  P = qs();
+  var kind = P.kind || 'ops';
+  var size = P.size || (kind === 'week-schedule' ? 'A3' : 'A4');
+  pageStyle(size);
+  var params = { weekStart: P.weekStart || '', from: P.from || '', to: P.to || '', className: P.className || '', size: size, model: P.model || 'A' };
+  apiCall('printData', [kind, params]).then(function(d){
+    if (!d || !d.ok) { document.getElementById('paper').innerHTML = '<div class="err">تعذر تجهيز الطباعة</div>'; return; }
+    var html = '';
+    if (kind === 'ops') { html = renderOps(d); document.getElementById('ttl').textContent = 'سجل تشغيل معمل التطوير التكنولوجي — ' + fmtDMY(d.weekStart); }
+    else if (kind === 'week-schedule') { html = renderSchedule(d, size); document.getElementById('ttl').textContent = 'جدول حصص المعمل — ' + fmtDMY(d.weekStart); }
+    else if (kind === 'teachers' || kind === 'students') { html = renderTraining(d, kind); document.getElementById('ttl').textContent = (kind === 'teachers' ? 'سجل تدريب معلمين' : 'سجل تدريب طلاب'); }
+    else if (kind === 'inventory') { html = renderInventory(d, size); document.getElementById('ttl').textContent = 'سجل محتويات المعمل'; }
+    else if (kind === 'followup') { html = renderFollowup(d, P.model || 'A'); document.getElementById('ttl').textContent = 'سجل المتابعة — نموذج ' + (P.model || 'A'); }
+    else { html = '<div class="err">نوع طباعة غير معروف</div>'; }
+    document.getElementById('paper').innerHTML = html;
+  }).catch(function(e){
+    document.getElementById('paper').innerHTML = '<div class="err">خطأ: ' + (e && e.message ? e.message : e) + '</div>';
+  });
+}
+start();
+</script>
+</body>
+</html>
